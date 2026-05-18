@@ -199,5 +199,130 @@ case_uninstall_skips_foreign() {
 }
 case_uninstall_skips_foreign
 
+# --- codex config.toml editor cases ---
+
+CODEX_HELPER="$ROOT/scripts/codex-config.js"
+
+# Helper: extract content of [tui].status_line line via grep
+codex_status_line() {
+  grep -E '^status_line\s*=' "$1" 2>/dev/null || true
+}
+
+case_codex_install_empty() {
+  case_start
+  local f
+  f="$(mktemp)"
+  printf '' > "$f"
+  local result
+  result="$(node "$CODEX_HELPER" install "$f")"
+  local line
+  line="$(codex_status_line "$f")"
+  if [[ "$result" == "NO_TUI_BUT_ADDED" && "$line" == *"context_usage"* ]]; then
+    ok "codex install into empty file adds [tui] section"
+  else
+    ko "codex install into empty file adds [tui] section" "result=$result line=$line"
+  fi
+  rm -f "$f"
+}
+case_codex_install_empty
+
+case_codex_install_existing_section() {
+  case_start
+  local f
+  f="$(mktemp)"
+  printf '[tui]\nshow_spinner = true\n\n[other]\nfoo = "bar"\n' > "$f"
+  local result
+  result="$(node "$CODEX_HELPER" install "$f")"
+  # Status_line should be inserted INTO the [tui] section, not after [other].
+  local line
+  line="$(codex_status_line "$f")"
+  local has_other
+  has_other="$(grep -c '\[other\]' "$f" || true)"
+  local has_foo
+  has_foo="$(grep -c 'foo = "bar"' "$f" || true)"
+  if [[ "$result" == "WROTE" && "$line" == *"context_usage"* && "$has_other" == "1" && "$has_foo" == "1" ]]; then
+    ok "codex install preserves other sections and keys"
+  else
+    ko "codex install preserves other sections and keys" "result=$result line=$line has_other=$has_other has_foo=$has_foo"
+  fi
+  rm -f "$f"
+}
+case_codex_install_existing_section
+
+case_codex_install_respects_existing() {
+  case_start
+  local f
+  f="$(mktemp)"
+  printf '[tui]\nstatus_line = ["model", "git_branch"]\n' > "$f"
+  local result
+  result="$(node "$CODEX_HELPER" install "$f")"
+  # Our value should NOT be inserted; existing line preserved.
+  local line
+  line="$(codex_status_line "$f")"
+  if [[ "$result" == EXISTS:* && "$line" == 'status_line = ["model", "git_branch"]' ]]; then
+    ok "codex install leaves existing status_line untouched"
+  else
+    ko "codex install leaves existing status_line untouched" "result=$result line=$line"
+  fi
+  rm -f "$f"
+}
+case_codex_install_respects_existing
+
+case_codex_uninstall_removes_ours() {
+  case_start
+  local f
+  f="$(mktemp)"
+  printf '' > "$f"
+  node "$CODEX_HELPER" install "$f" >/dev/null
+  local result
+  result="$(node "$CODEX_HELPER" uninstall "$f")"
+  local line
+  line="$(codex_status_line "$f")"
+  if [[ "$result" == "REMOVED" && -z "$line" ]]; then
+    ok "codex uninstall removes our status_line"
+  else
+    ko "codex uninstall removes our status_line" "result=$result line=$line"
+  fi
+  rm -f "$f"
+}
+case_codex_uninstall_removes_ours
+
+case_codex_uninstall_skips_foreign() {
+  case_start
+  local f
+  f="$(mktemp)"
+  printf '[tui]\nstatus_line = ["model", "git_branch"]\n' > "$f"
+  local result
+  result="$(node "$CODEX_HELPER" uninstall "$f")"
+  local line
+  line="$(codex_status_line "$f")"
+  if [[ "$result" == FOREIGN:* && "$line" == 'status_line = ["model", "git_branch"]' ]]; then
+    ok "codex uninstall leaves foreign status_line alone"
+  else
+    ko "codex uninstall leaves foreign status_line alone" "result=$result line=$line"
+  fi
+  rm -f "$f"
+}
+case_codex_uninstall_skips_foreign
+
+case_codex_install_idempotent() {
+  case_start
+  local f
+  f="$(mktemp)"
+  printf '' > "$f"
+  local first second
+  first="$(node "$CODEX_HELPER" install "$f")"
+  second="$(node "$CODEX_HELPER" install "$f")"
+  local lines
+  lines="$(grep -c '^status_line' "$f" || true)"
+  if [[ "$first" == "NO_TUI_BUT_ADDED" && "$second" == EXISTS:* && "$lines" == "1" ]]; then
+    ok "codex install is idempotent"
+  else
+    ko "codex install is idempotent" "first=$first second=$second lines=$lines"
+  fi
+  rm -f "$f"
+}
+case_codex_install_idempotent
+
 printf '\n%d/%d passed\n' "$((total - fail))" "$total"
 exit "$fail"

@@ -14,13 +14,13 @@ your AI coding agent's prompt.
 
 ## Supported tools
 
-| Tool        | Support | How                                                                   |
-|-------------|---------|-----------------------------------------------------------------------|
-| Claude Code | ✅ Full  | Wires `statusline.js` into the `statusLine` setting in `settings.json` |
-| Codex CLI   | ⚠️ Partial | Codex has no command-backed status-line yet ([openai/codex#17827](https://github.com/openai/codex/issues/17827), [#20140](https://github.com/openai/codex/issues/20140), [#20244](https://github.com/openai/codex/issues/20244)). We print the recommended `[tui].status_line` items for its built-in renderer. |
+| Tool        | What you get                                                                                                                                                                                                                                            |
+|-------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Claude Code | The full custom bar from `statusline.js` — green/yellow/orange/red thresholds, normalized to the auto-compact buffer.                                                                                                                                   |
+| Codex CLI   | Codex's **built-in** `context_usage` indicator. Codex has no command-backed status-line hook yet ([openai/codex#17827](https://github.com/openai/codex/issues/17827)), so we can't run the same script there — but the installer optionally enables Codex's own context display so you still see progress. |
 
 When Codex grows a command-backed status-line hook we'll wire `statusline.js`
-into it the same way.
+into it too.
 
 ## Install
 
@@ -50,8 +50,18 @@ What `install.sh` does:
    preserving any other keys. Both paths are shell-quoted, so directories with
    spaces (`~/Library/Application Support/...` etc.) work.
 4. If a `statusLine` already exists, **leaves it alone** and tells you how to remove it.
-5. If `codex` is on `$PATH`, prints the recommended `~/.codex/config.toml`
-   snippet (we don't auto-edit the Codex config).
+5. If `codex` is on `$PATH`, asks (interactive **y/N** prompt) whether to also add
+   `[tui].status_line = ["model", "context_usage", "current_dir", "git_branch"]`
+   to `~/.codex/config.toml`. The added line is tagged with a
+   `# added by context-progress` marker so `uninstall.sh` can remove only what
+   we added, never user-customized config.
+
+   Skip the prompt in non-interactive runs (CI, `curl | bash`) with the env var:
+
+   ```sh
+   CONTEXT_PROGRESS_INSTALL_CODEX=1 ./install.sh   # auto-yes
+   CONTEXT_PROGRESS_INSTALL_CODEX=0 ./install.sh   # auto-no
+   ```
 
 Start a fresh `claude` session — the bar appears under the prompt.
 

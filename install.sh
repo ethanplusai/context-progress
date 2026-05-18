@@ -19,9 +19,11 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_SRC="$REPO_DIR/statusline.js"
 HELPER="$REPO_DIR/scripts/settings.js"
+CODEX_HELPER="$REPO_DIR/scripts/codex-config.js"
 INSTALL_DIR="${CONTEXT_PROGRESS_DIR:-$HOME/.config/context-progress}"
 SCRIPT_DST="$INSTALL_DIR/statusline.js"
 CLAUDE_SETTINGS="${CLAUDE_SETTINGS:-$HOME/.claude/settings.json}"
+CODEX_CONFIG="${CODEX_CONFIG:-$HOME/.codex/config.toml}"
 
 err()  { printf 'context-progress: %s\n' "$*" >&2; }
 info() { printf 'context-progress: %s\n' "$*"; }
@@ -126,11 +128,43 @@ esac
 
 if command -v codex >/dev/null 2>&1; then
   info ""
-  info "codex detected. it has no command-backed statusLine (yet), but you can"
-  info "enable its built-in context display by adding this to ~/.codex/config.toml:"
+  info "codex detected. codex has no command-backed statusLine yet"
+  info "(openai/codex#17827), so we can't render the same custom bar there."
+  info "but we can enable codex's own built-in context_usage display by"
+  info "editing $CODEX_CONFIG to set:"
   printf '\n  [tui]\n  status_line = ["model", "context_usage", "current_dir", "git_branch"]\n\n'
-  info "we do not auto-edit ~/.codex/config.toml. track openai/codex#17827"
-  info "for command-backed statusline support."
+
+  do_codex=""
+  if [[ -n "${CONTEXT_PROGRESS_INSTALL_CODEX:-}" ]]; then
+    case "${CONTEXT_PROGRESS_INSTALL_CODEX}" in
+      1|yes|true|y) do_codex=yes ;;
+      *)            do_codex=no ;;
+    esac
+  elif [[ -t 0 ]]; then
+    printf 'context-progress: edit %s now? [y/N] ' "$CODEX_CONFIG"
+    read -r reply || reply=""
+    case "$reply" in
+      y|Y|yes|YES) do_codex=yes ;;
+      *)           do_codex=no ;;
+    esac
+  else
+    info "(non-interactive shell — skipping codex prompt. set"
+    info "CONTEXT_PROGRESS_INSTALL_CODEX=1 to enable, or run install.sh in a tty.)"
+    do_codex=no
+  fi
+
+  if [[ "$do_codex" == "yes" ]]; then
+    mkdir -p "$(dirname "$CODEX_CONFIG")"
+    CODEX_RESULT="$("$NODE_PATH" "$CODEX_HELPER" install "$CODEX_CONFIG")"
+    case "$CODEX_RESULT" in
+      WROTE|NO_TUI_BUT_ADDED) info "updated $CODEX_CONFIG" ;;
+      EXISTS:*) info "$CODEX_CONFIG already has [tui].status_line: ${CODEX_RESULT#EXISTS:}"
+                info "leaving codex config alone." ;;
+      *) err "unexpected codex result: $CODEX_RESULT" ;;
+    esac
+  else
+    info "skipped codex config. add the snippet above manually if you want it."
+  fi
 fi
 
 info "done. start a fresh \`claude\` session to see the bar."

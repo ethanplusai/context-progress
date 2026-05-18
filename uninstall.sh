@@ -7,8 +7,10 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HELPER="$REPO_DIR/scripts/settings.js"
+CODEX_HELPER="$REPO_DIR/scripts/codex-config.js"
 INSTALL_DIR="${CONTEXT_PROGRESS_DIR:-$HOME/.config/context-progress}"
 CLAUDE_SETTINGS="${CLAUDE_SETTINGS:-$HOME/.claude/settings.json}"
+CODEX_CONFIG="${CODEX_CONFIG:-$HOME/.codex/config.toml}"
 
 info() { printf 'context-progress: %s\n' "$*"; }
 err()  { printf 'context-progress: %s\n' "$*" >&2; }
@@ -39,6 +41,19 @@ if [[ -f "$CLAUDE_SETTINGS" && -f "$HELPER" ]]; then
       NO_STATUSLINE)  info "no statusLine entry to remove" ;;
       FOREIGN:*)      info "settings.json statusLine points elsewhere (${RESULT#FOREIGN:}) — leaving it alone." ;;
       *)              err "unexpected uninstaller result: $RESULT" ;;
+    esac
+  fi
+fi
+
+if [[ -f "$CODEX_CONFIG" && -f "$CODEX_HELPER" ]]; then
+  NODE_PATH="${NODE_PATH:-$(find_node_for_uninstall || true)}"
+  if [[ -n "$NODE_PATH" ]]; then
+    CODEX_RESULT="$("$NODE_PATH" "$CODEX_HELPER" uninstall "$CODEX_CONFIG")"
+    case "$CODEX_RESULT" in
+      REMOVED)          info "removed our [tui].status_line from $CODEX_CONFIG" ;;
+      NO_STATUS_LINE)   ;;
+      FOREIGN:*)        info "codex config status_line is not ours (${CODEX_RESULT#FOREIGN:}) — leaving it alone." ;;
+      *)                err "unexpected codex uninstall result: $CODEX_RESULT" ;;
     esac
   fi
 fi
