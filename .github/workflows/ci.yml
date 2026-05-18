@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['16', '18', '20', '22']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --check statusline.js
+      - run: ./test/test.sh
+
+  install-dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install against temp settings
+        run: |
+          export CLAUDE_SETTINGS=$(mktemp)
+          export CONTEXT_PROGRESS_DIR=$(mktemp -d)
+          ./install.sh
+          cat "$CLAUDE_SETTINGS"
+          # Sanity: the file must contain a statusLine block pointing at our install dir
+          grep -q '"statusLine"' "$CLAUDE_SETTINGS"
+          grep -q "$CONTEXT_PROGRESS_DIR" "$CLAUDE_SETTINGS"
+          ./uninstall.sh
+          # After uninstall, statusLine should be gone
+          ! grep -q '"statusLine"' "$CLAUDE_SETTINGS"
