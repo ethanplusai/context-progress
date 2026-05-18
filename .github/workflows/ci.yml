@@ -7,34 +7,44 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest]
         node: ['16', '18', '20', '22']
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
       - run: node --check statusline.js
+      - run: node --check scripts/settings.js
       - run: ./test/test.sh
 
   install-dry-run:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Install against temp settings
+      - name: Install against temp settings and verify end-to-end
         run: |
+          set -euo pipefail
           export CLAUDE_SETTINGS=$(mktemp)
           export CONTEXT_PROGRESS_DIR=$(mktemp -d)
           ./install.sh
-          cat "$CLAUDE_SETTINGS"
-          # Sanity: the file must contain a statusLine block pointing at our install dir
+          # Settings must contain a statusLine block pointing at our install dir.
           grep -q '"statusLine"' "$CLAUDE_SETTINGS"
           grep -q "$CONTEXT_PROGRESS_DIR" "$CLAUDE_SETTINGS"
+          # Idempotency: re-running install must NOT overwrite.
+          ./install.sh | tee /tmp/second.log
+          grep -q "already has a statusLine" /tmp/second.log
           ./uninstall.sh
-          # After uninstall, statusLine should be gone
           ! grep -q '"statusLine"' "$CLAUDE_SETTINGS"
+          [ ! -d "$CONTEXT_PROGRESS_DIR" ]

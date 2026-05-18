@@ -1,61 +1,203 @@
 #!/usr/bin/env bash
-# Fixture test for statusline.js. Pipes representative JSON into the script
-# and asserts the output contains the expected segments. No install needed.
+# Fixture tests for statusline.js and the install/uninstall scripts.
+# No real settings.json or install dir is ever touched — everything runs in
+# mktemp dirs.
 
-set -euo pipefail
+set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$ROOT/statusline.js"
+INSTALL="$ROOT/install.sh"
+UNINSTALL="$ROOT/uninstall.sh"
 
 fail=0
 total=0
 
-run_case() {
+ok()   { printf 'ok   %s\n' "$1"; }
+ko()   { printf 'FAIL %s\n     %s\n' "$1" "$2"; fail=$((fail + 1)); }
+case_start() { total=$((total + 1)); }
+
+# --- statusline.js fixture cases ---
+
+run_script_case() {
   local name="$1" json="$2" expect="$3"
-  total=$((total + 1))
+  case_start
   local out
   out="$(printf '%s' "$json" | node "$SCRIPT" 2>&1 || true)"
-  if [[ "$out" == *"$expect"* ]]; then
-    printf 'ok   %s\n' "$name"
-  else
-    printf 'FAIL %s\n     expected substring: %q\n     got: %q\n' "$name" "$expect" "$out"
-    fail=$((fail + 1))
-  fi
+  if [[ "$out" == *"$expect"* ]]; then ok "$name"; else ko "$name" "expected substring $(printf %q "$expect"), got $(printf %q "$out")"; fi
 }
 
-# Plenty of context left: bar should read very low after autocompact-buffer
-# normalization (remaining 90 → usable 88 → used 12) and be green.
-run_case "low usage shows green percentage" \
+run_script_case "low usage shows green percentage" \
   '{"model":{"display_name":"Opus"},"workspace":{"current_dir":"/tmp/demo"},"context_window":{"remaining_percentage":90}}' \
   '12%]'
 
-# Near auto-compact: remaining 20 → usable ~4 → used ~96 → red.
-run_case "near auto-compact shows high percentage" \
+run_script_case "near auto-compact shows high percentage" \
   '{"model":{"display_name":"Opus"},"workspace":{"current_dir":"/tmp/demo"},"context_window":{"remaining_percentage":20}}' \
   '96%]'
 
-# Model + dir appear.
-run_case "model name appears in output" \
+run_script_case "model name appears in output" \
   '{"model":{"display_name":"Opus"},"workspace":{"current_dir":"/tmp/demo"},"context_window":{"remaining_percentage":50}}' \
   'Opus'
-run_case "dirname appears in output" \
+
+run_script_case "dirname appears in output" \
   '{"model":{"display_name":"Opus"},"workspace":{"current_dir":"/tmp/demo-proj"},"context_window":{"remaining_percentage":50}}' \
   'demo-proj'
 
-# No context_window field at all — script must still emit model/dir, never crash.
-run_case "missing context_window does not crash" \
+run_script_case "missing context_window does not crash" \
   '{"model":{"display_name":"Sonnet"},"workspace":{"current_dir":"/x"}}' \
   'Sonnet'
 
-# Malformed input — script must exit cleanly with no exception.
-run_case "malformed JSON exits silently" \
+run_script_case "malformed JSON exits silently" \
   'not-json' \
   ''
 
-# Falls back to used_percentage if remaining_percentage absent.
-run_case "used_percentage fallback" \
+run_script_case "used_percentage fallback" \
   '{"model":{"display_name":"Opus"},"workspace":{"current_dir":"/tmp/d"},"context_window":{"used_percentage":42}}' \
   '42%]'
+
+# --- install/uninstall integration cases ---
+
+# Helper: read a JSON field via node, return empty on parse error
+json_field() {
+  local file="$1" expr="$2"
+  node -e "
+    const fs=require('fs');
+    try {
+      const d=JSON.parse(fs.readFileSync('$file','utf8'));
+      const v=$expr;
+      if (v != null) process.stdout.write(String(v));
+    } catch {}
+  " 2>/dev/null
+}
+
+# Install into a fresh empty settings file
+case_install_fresh() {
+  case_start
+  local settings dir
+  settings="$(mktemp)"; dir="$(mktemp -d)"
+  printf '' > "$settings"  # empty file, must be seeded
+  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$INSTALL" >/dev/null 2>&1
+  local cmd
+  cmd="$(json_field "$settings" "d.statusLine && d.statusLine.command")"
+  if [[ -n "$cmd" && "$cmd" == *"$dir"* && "$cmd" == *"statusline.js"* ]]; then
+    ok "install writes valid statusLine into fresh settings"
+  else
+    ko "install writes valid statusLine into fresh settings" "got command=$cmd"
+  fi
+  rm -rf "$dir"; rm -f "$settings"
+}
+case_install_fresh
+
+# Install preserves unrelated keys
+case_install_preserves_keys() {
+  case_start
+  local settings dir
+  settings="$(mktemp)"; dir="$(mktemp -d)"
+  printf '{"theme":"dark","model":"claude-opus","existing":[1,2,3]}\n' > "$settings"
+  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$INSTALL" >/dev/null 2>&1
+  local theme
+  theme="$(json_field "$settings" "d.theme")"
+  local existing_len
+  existing_len="$(json_field "$settings" "Array.isArray(d.existing) && d.existing.length")"
+  local has_status
+  has_status="$(json_field "$settings" "!!d.statusLine")"
+  if [[ "$theme" == "dark" && "$existing_len" == "3" && "$has_status" == "true" ]]; then
+    ok "install preserves unrelated settings keys"
+  else
+    ko "install preserves unrelated settings keys" "theme=$theme existing_len=$existing_len has_status=$has_status"
+  fi
+  rm -rf "$dir"; rm -f "$settings"
+}
+case_install_preserves_keys
+
+# Install refuses to overwrite existing statusLine
+case_install_respects_existing() {
+  case_start
+  local settings dir
+  settings="$(mktemp)"; dir="$(mktemp -d)"
+  printf '{"statusLine":{"type":"command","command":"/usr/bin/their-thing"}}\n' > "$settings"
+  local out
+  out="$(CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$INSTALL" 2>&1)"
+  local cmd
+  cmd="$(json_field "$settings" "d.statusLine && d.statusLine.command")"
+  if [[ "$cmd" == "/usr/bin/their-thing" && "$out" == *"already has a statusLine"* ]]; then
+    ok "install leaves existing statusLine untouched"
+  else
+    ko "install leaves existing statusLine untouched" "cmd=$cmd"
+  fi
+  rm -rf "$dir"; rm -f "$settings"
+}
+case_install_respects_existing
+
+# Install handles a path that contains a space — the command string must
+# survive `sh -c` parsing.
+case_install_spaces_in_path() {
+  case_start
+  local parent settings dir
+  parent="$(mktemp -d)"
+  dir="$parent/dir with space"
+  mkdir -p "$dir"
+  settings="$(mktemp)"
+  printf '' > "$settings"
+  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$INSTALL" >/dev/null 2>&1
+  local cmd
+  cmd="$(json_field "$settings" "d.statusLine && d.statusLine.command")"
+  # Now verify the command actually parses correctly when run through sh.
+  # We can't run the full statusline (would need real JSON), so just check
+  # `sh -c "<command> --version"` resolves to node.
+  local version_out
+  version_out="$(sh -c "$cmd --version" 2>&1 || true)"
+  # `node /path/to/script.js --version` runs the script with --version arg;
+  # our script ignores extra args. So instead, replace the script path with
+  # nothing and just run node --version directly. We test parseability by
+  # extracting the quoted node path from the command and running it.
+  local node_part
+  node_part="$(node -e "const c=process.argv[1];const m=c.match(/^'([^']+)'/);process.stdout.write(m?m[1]:'')" "$cmd")"
+  if [[ -n "$node_part" ]] && [[ -x "$node_part" ]] && "$node_part" --version >/dev/null 2>&1; then
+    ok "install quotes paths with spaces correctly"
+  else
+    ko "install quotes paths with spaces correctly" "command=$cmd node_part=$node_part"
+  fi
+  rm -rf "$parent"; rm -f "$settings"
+}
+case_install_spaces_in_path
+
+# Uninstall removes our statusLine but not a foreign one
+case_uninstall_removes_ours() {
+  case_start
+  local settings dir
+  settings="$(mktemp)"; dir="$(mktemp -d)"
+  printf '' > "$settings"
+  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$INSTALL" >/dev/null 2>&1
+  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$UNINSTALL" >/dev/null 2>&1
+  local has_status dir_gone
+  has_status="$(json_field "$settings" "!!d.statusLine")"
+  [[ -d "$dir" ]] && dir_gone=no || dir_gone=yes
+  if [[ "$has_status" == "false" && "$dir_gone" == "yes" ]]; then
+    ok "uninstall removes our statusLine and install dir"
+  else
+    ko "uninstall removes our statusLine and install dir" "has_status=$has_status dir_gone=$dir_gone"
+  fi
+  rm -f "$settings"
+}
+case_uninstall_removes_ours
+
+case_uninstall_skips_foreign() {
+  case_start
+  local settings dir
+  settings="$(mktemp)"; dir="$(mktemp -d)"
+  printf '{"statusLine":{"type":"command","command":"/usr/bin/their-thing"}}\n' > "$settings"
+  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$UNINSTALL" >/dev/null 2>&1
+  local cmd
+  cmd="$(json_field "$settings" "d.statusLine && d.statusLine.command")"
+  if [[ "$cmd" == "/usr/bin/their-thing" ]]; then
+    ok "uninstall leaves foreign statusLine alone"
+  else
+    ko "uninstall leaves foreign statusLine alone" "cmd=$cmd"
+  fi
+  rm -rf "$dir"; rm -f "$settings"
+}
+case_uninstall_skips_foreign
 
 printf '\n%d/%d passed\n' "$((total - fail))" "$total"
 exit "$fail"

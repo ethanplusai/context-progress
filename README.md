@@ -26,22 +26,58 @@ into it the same way.
 
 Requires **Node 16+**.
 
+**macOS / Linux:**
+
 ```sh
 git clone https://github.com/ethanplusai/context-progress
 cd context-progress
 ./install.sh
 ```
 
+**Windows:** `install.sh` is bash-only. Use Git Bash or WSL to run it, or
+[follow the manual setup](#manual-install) below. The script itself
+(`statusline.js`) is cross-platform — Claude Code on Windows runs `statusLine`
+commands through Git Bash, so once wired up it works.
+
 What `install.sh` does:
 
-1. Finds a Node binary (`NODE_BIN` env → `which node` → nvm → common paths).
+1. Finds a Node binary in this order: `NODE_BIN` env → `which node` (absolute path
+   only) → nvm (resolves your `default` alias and walks the alias chain) → nvm's
+   latest installed → `/opt/homebrew/bin/node` → `/usr/local/bin/node` →
+   `/usr/bin/node`. Verifies it's Node 16+ before continuing.
 2. Copies `statusline.js` to `~/.config/context-progress/statusline.js`.
-3. Writes the `statusLine` block into `~/.claude/settings.json`.
+3. Atomically writes the `statusLine` block into `~/.claude/settings.json`,
+   preserving any other keys. Both paths are shell-quoted, so directories with
+   spaces (`~/Library/Application Support/...` etc.) work.
 4. If a `statusLine` already exists, **leaves it alone** and tells you how to remove it.
 5. If `codex` is on `$PATH`, prints the recommended `~/.codex/config.toml`
    snippet (we don't auto-edit the Codex config).
 
 Start a fresh `claude` session — the bar appears under the prompt.
+
+### Manual install
+
+If you'd rather not run the script, do it by hand:
+
+```sh
+mkdir -p ~/.config/context-progress
+cp statusline.js ~/.config/context-progress/statusline.js
+chmod +x ~/.config/context-progress/statusline.js
+```
+
+Then add this to `~/.claude/settings.json` (replace the node path with your own):
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "'/usr/local/bin/node' '/Users/you/.config/context-progress/statusline.js'"
+  }
+}
+```
+
+The single-quotes around each path matter — Claude Code runs the command
+through a shell, and paths with spaces fail otherwise.
 
 ## Uninstall
 

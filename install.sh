@@ -2,22 +2,23 @@
 # context-progress installer.
 #
 # Wires statusline.js into Claude Code's `statusLine` setting. Respects any
-# pre-existing statusLine entry — won't clobber an Orcha/ccstatusline/etc
+# pre-existing statusLine entry — won't clobber an Orcha/ccstatusline/etc.
 # install.
 #
-# Safe local testing without touching real settings:
-#   CLAUDE_SETTINGS=$(mktemp) ./install.sh
-#   cat "$CLAUDE_SETTINGS"
+# Env overrides (useful for testing and packaging):
+#   NODE_BIN=/path/to/node           pin a specific Node binary
+#   CONTEXT_PROGRESS_DIR=/some/dir   where to install the script
+#   CLAUDE_SETTINGS=/some/file       settings.json path (e.g. $(mktemp))
 #
-# Codex CLI doesn't have a command-backed statusLine hook as of mid-2026
-# (see openai/codex#17827, #20140, #20244). If `codex` is on PATH we print
-# the recommended ~/.codex/config.toml snippet for Codex's built-in
-# status_line items and exit without touching that file.
+# Codex CLI has no command-backed statusLine yet (openai/codex#17827, #20140,
+# #20244). If `codex` is on PATH we print the recommended ~/.codex/config.toml
+# snippet and exit without touching that file.
 
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_SRC="$REPO_DIR/statusline.js"
+HELPER="$REPO_DIR/scripts/settings.js"
 INSTALL_DIR="${CONTEXT_PROGRESS_DIR:-$HOME/.config/context-progress}"
 SCRIPT_DST="$INSTALL_DIR/statusline.js"
 CLAUDE_SETTINGS="${CLAUDE_SETTINGS:-$HOME/.claude/settings.json}"
@@ -29,16 +30,50 @@ if [[ ! -f "$SCRIPT_SRC" ]]; then
   err "statusline.js not found at $SCRIPT_SRC"
   exit 1
 fi
+if [[ ! -f "$HELPER" ]]; then
+  err "scripts/settings.js not found at $HELPER"
+  exit 1
+fi
 
+# Locate a Node binary that will work when Claude Code invokes the command
+# from a non-interactive shell (so $PATH is bare). Order:
+#   1) NODE_BIN env override
+#   2) `which node` if it's an absolute path
+#   3) nvm's default alias (chain-resolved), then nvm's latest installed
+#   4) common system paths
 find_node() {
   if [[ -n "${NODE_BIN:-}" && -x "$NODE_BIN" ]]; then
     printf '%s' "$NODE_BIN"; return 0
   fi
   if command -v node >/dev/null 2>&1; then
-    command -v node; return 0
+    local n
+    n="$(command -v node)"
+    [[ "$n" == /* ]] && { printf '%s' "$n"; return 0; }
   fi
   local nvm_dir="${NVM_DIR:-$HOME/.nvm}"
   if [[ -d "$nvm_dir/versions/node" ]]; then
+    if [[ -f "$nvm_dir/alias/default" ]]; then
+      local alias_val depth=0
+      alias_val="$(tr -d '[:space:]' < "$nvm_dir/alias/default" 2>/dev/null || true)"
+      while [[ -n "$alias_val" && -f "$nvm_dir/alias/$alias_val" && $depth -lt 5 ]]; do
+        alias_val="$(tr -d '[:space:]' < "$nvm_dir/alias/$alias_val" 2>/dev/null || true)"
+        depth=$((depth + 1))
+      done
+      if [[ -n "$alias_val" ]]; then
+        alias_val="${alias_val#v}"
+        local exact="$nvm_dir/versions/node/v$alias_val/bin/node"
+        if [[ -x "$exact" ]]; then
+          printf '%s' "$exact"; return 0
+        fi
+        local prefix_match
+        prefix_match="$(ls -1 "$nvm_dir/versions/node" 2>/dev/null \
+          | grep -E "^v${alias_val}(\..*)?$" \
+          | sort -V | tail -n1 || true)"
+        if [[ -n "$prefix_match" && -x "$nvm_dir/versions/node/$prefix_match/bin/node" ]]; then
+          printf '%s' "$nvm_dir/versions/node/$prefix_match/bin/node"; return 0
+        fi
+      fi
+    fi
     local latest
     latest="$(ls -1 "$nvm_dir/versions/node" 2>/dev/null | sort -V | tail -n1 || true)"
     if [[ -n "$latest" && -x "$nvm_dir/versions/node/$latest/bin/node" ]]; then
@@ -57,7 +92,13 @@ if [[ -z "$NODE_PATH" ]]; then
   err "install Node.js 16+ (https://nodejs.org) or set NODE_BIN=/path/to/node and retry."
   exit 1
 fi
-info "using node at $NODE_PATH"
+
+NODE_MAJOR="$("$NODE_PATH" -e 'process.stdout.write(String(process.versions.node.split(".")[0]))' 2>/dev/null || printf '0')"
+if [[ "$NODE_MAJOR" -lt 16 ]]; then
+  err "found node at $NODE_PATH but it's v$NODE_MAJOR — context-progress needs Node 16+."
+  exit 1
+fi
+info "using node at $NODE_PATH (v$NODE_MAJOR)"
 
 mkdir -p "$INSTALL_DIR"
 cp "$SCRIPT_SRC" "$SCRIPT_DST"
@@ -65,51 +106,31 @@ chmod +x "$SCRIPT_DST"
 info "installed script to $SCRIPT_DST"
 
 mkdir -p "$(dirname "$CLAUDE_SETTINGS")"
-# Seed an empty/missing/invalid settings file with {} so jq has something to read.
-if [[ ! -s "$CLAUDE_SETTINGS" ]] || ! "$NODE_PATH" -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$CLAUDE_SETTINGS" 2>/dev/null; then
-  printf '{}\n' > "$CLAUDE_SETTINGS"
-fi
 
-CMD="$NODE_PATH $SCRIPT_DST"
+RESULT="$("$NODE_PATH" "$HELPER" install "$CLAUDE_SETTINGS" "$NODE_PATH" "$SCRIPT_DST")"
 
-if command -v jq >/dev/null 2>&1; then
-  EXISTING="$(jq -r 'if .statusLine then (.statusLine.command // "<unknown>") else "" end' "$CLAUDE_SETTINGS" 2>/dev/null || printf '')"
-  if [[ -n "$EXISTING" ]]; then
-    info "settings.json already has a statusLine: $EXISTING"
-    info "leaving it alone. remove it manually if you want context-progress to take over:"
-    info "  jq 'del(.statusLine)' \"$CLAUDE_SETTINGS\" > /tmp/s && mv /tmp/s \"$CLAUDE_SETTINGS\""
-  else
-    TMP="$(mktemp)"
-    jq --arg cmd "$CMD" '.statusLine = {type: "command", command: $cmd}' "$CLAUDE_SETTINGS" > "$TMP"
-    mv "$TMP" "$CLAUDE_SETTINGS"
+case "$RESULT" in
+  WROTE)
     info "wrote statusLine entry to $CLAUDE_SETTINGS"
-  fi
-else
-  if grep -q '"statusLine"' "$CLAUDE_SETTINGS" 2>/dev/null; then
-    info "settings.json already has a statusLine entry (jq not installed, can't show value)."
-    info "leaving it alone. install jq for nicer handling, or remove the entry manually."
-  else
-    info "jq not installed — falling back to a node-based merge."
-    "$NODE_PATH" -e '
-      const fs = require("fs");
-      const f = process.argv[1];
-      const cmd = process.argv[2];
-      let data = {};
-      try { data = JSON.parse(fs.readFileSync(f, "utf8") || "{}"); } catch {}
-      data.statusLine = { type: "command", command: cmd };
-      fs.writeFileSync(f, JSON.stringify(data, null, 2) + "\n");
-    ' "$CLAUDE_SETTINGS" "$CMD"
-    info "wrote statusLine entry to $CLAUDE_SETTINGS"
-  fi
-fi
+    ;;
+  EXISTS:*)
+    info "settings.json already has a statusLine: ${RESULT#EXISTS:}"
+    info "leaving it alone. to switch to context-progress, remove the existing"
+    info "  entry first (open $CLAUDE_SETTINGS and delete the statusLine block)."
+    ;;
+  *)
+    err "unexpected installer result: $RESULT"
+    exit 1
+    ;;
+esac
 
 if command -v codex >/dev/null 2>&1; then
   info ""
-  info "codex detected. it has no command-backed statusLine (yet), but you"
-  info "can enable its built-in context display by adding this to ~/.codex/config.toml:"
+  info "codex detected. it has no command-backed statusLine (yet), but you can"
+  info "enable its built-in context display by adding this to ~/.codex/config.toml:"
   printf '\n  [tui]\n  status_line = ["model", "context_usage", "current_dir", "git_branch"]\n\n'
-  info "we don't auto-edit ~/.codex/config.toml. track openai/codex#17827 for"
-  info "command-backed statusline support — when it lands we'll wire this script in too."
+  info "we do not auto-edit ~/.codex/config.toml. track openai/codex#17827"
+  info "for command-backed statusline support."
 fi
 
 info "done. start a fresh \`claude\` session to see the bar."
