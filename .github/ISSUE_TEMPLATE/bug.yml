@@ -1,0 +1,64 @@
+name: Bug report
+description: Something is broken or behaves unexpectedly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to file a bug. Please run the
+        `./test/test.sh` suite first — it covers most known edge cases
+        and a failing test is a great repro.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect to happen, and what actually happened?
+      placeholder: I ran `./install.sh` and ...
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      description: e.g. macOS 14.5, Ubuntu 22.04, Windows 11 + Git Bash
+    validations:
+      required: true
+
+  - type: input
+    id: node-version
+    attributes:
+      label: Node version
+      description: Output of `node --version`
+      placeholder: v20.20.0
+    validations:
+      required: true
+
+  - type: input
+    id: agent
+    attributes:
+      label: Agent
+      description: Claude Code version (`claude --version`) or Codex CLI version (`codex --version`)
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output
+      description: |
+        Paste the output of `./install.sh` (or whatever failed). If the
+        status line itself isn't rendering, also run:
+        `claude --debug` and grab the statusLine-related lines.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: tests
+    attributes:
+      label: Pre-flight
+      options:
+        - label: I ran `./test/test.sh` and noted the results above (or it didn't reproduce).
+          required: false

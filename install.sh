@@ -67,10 +67,22 @@ find_node() {
         if [[ -x "$exact" ]]; then
           printf '%s' "$exact"; return 0
         fi
-        local prefix_match
-        prefix_match="$(ls -1 "$nvm_dir/versions/node" 2>/dev/null \
-          | grep -E "^v${alias_val}(\..*)?$" \
-          | sort -V | tail -n1 || true)"
+        # Iterate matching version dirs directly — safer than parsing ls output.
+        local prefix_match=""
+        local candidate base
+        for candidate in "$nvm_dir/versions/node/v${alias_val}"*/; do
+          [[ -d "$candidate" ]] || continue
+          base="${candidate%/}"
+          base="${base##*/}"
+          # Confirm the suffix is empty or a dot-delimited version tail.
+          if [[ "$base" =~ ^v${alias_val//./\\.}(\..*)?$ ]]; then
+            printf '%s\n' "$base"
+          fi
+        done > /tmp/cp-nvm-$$ 2>/dev/null || true
+        if [[ -s /tmp/cp-nvm-$$ ]]; then
+          prefix_match="$(sort -V < /tmp/cp-nvm-$$ | tail -n1)"
+        fi
+        rm -f /tmp/cp-nvm-$$
         if [[ -n "$prefix_match" && -x "$nvm_dir/versions/node/$prefix_match/bin/node" ]]; then
           printf '%s' "$nvm_dir/versions/node/$prefix_match/bin/node"; return 0
         fi

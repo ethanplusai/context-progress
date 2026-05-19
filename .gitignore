@@ -6,6 +6,10 @@ build/
 dist/
 .claude/
 .agents/
+# Maintainer/agent tooling — these get regenerated locally by Orcha but
+# aren't useful for OSS contributors. Kept out of the public repo.
+CLAUDE.md
+AGENTS.md
 
 # <!-- orcha:managed:start v2 -->
 # Orcha session summaries — local-only by default. Contains prompt + output

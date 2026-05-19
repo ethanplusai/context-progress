@@ -3,9 +3,7 @@
 A tiny status-line script that renders a colored context-window bar under
 your AI coding agent's prompt.
 
-```
-[██████░░░░ 62%]  Opus  my-project
-```
+![context-progress bar at four color thresholds](docs/preview.svg)
 
 - **<50%** green · **50–65%** yellow · **65–80%** orange · **80%+** red
 - The percentage is normalized to *usable* context: 100% lines up with the
@@ -14,10 +12,16 @@ your AI coding agent's prompt.
 
 ## Supported tools
 
-| Tool        | What you get                                                                                                                                                                                                                                            |
-|-------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Claude Code | The full custom bar from `statusline.js` — green/yellow/orange/red thresholds, normalized to the auto-compact buffer.                                                                                                                                   |
-| Codex CLI   | Codex's **built-in** `context_usage` indicator. Codex has no command-backed status-line hook yet ([openai/codex#17827](https://github.com/openai/codex/issues/17827)), so we can't run the same script there — but the installer optionally enables Codex's own context display so you still see progress. |
+| Tool        | What you get                                                                                                                                                                                                                                            | Status                |
+|-------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------|
+| Claude Code | The full custom bar from `statusline.js` — green/yellow/orange/red thresholds, normalized to the auto-compact buffer.                                                                                                                                   | ✅ tested in CI       |
+| Codex CLI   | Codex's **built-in** `context_usage` indicator. Codex has no command-backed status-line hook yet ([openai/codex#17827](https://github.com/openai/codex/issues/17827)), so we can't run the same script there — but the installer optionally enables Codex's own context display so you still see progress. | ✅ tested in CI       |
+
+| Platform | Status                                                                                                                       |
+|----------|------------------------------------------------------------------------------------------------------------------------------|
+| macOS    | ✅ Tested in CI (Node 16/18/20/22)                                                                                            |
+| Linux    | ✅ Tested in CI (Node 16/18/20/22)                                                                                            |
+| Windows  | ⚠️ **Unverified.** `statusline.js` is portable Node; `install.sh` is bash-only. Try the [manual install](#manual-install) under Git Bash or WSL and please [file an issue](https://github.com/ethanplusai/context-progress/issues/new) if it works or doesn't. |
 
 When Codex grows a command-backed status-line hook we'll wire `statusline.js`
 into it too.

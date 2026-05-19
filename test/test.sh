@@ -156,15 +156,10 @@ case_install_spaces_in_path() {
   CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$INSTALL" >/dev/null 2>&1
   local cmd
   cmd="$(json_field "$settings" "d.statusLine && d.statusLine.command")"
-  # Now verify the command actually parses correctly when run through sh.
-  # We can't run the full statusline (would need real JSON), so just check
-  # `sh -c "<command> --version"` resolves to node.
-  local version_out
-  version_out="$(sh -c "$cmd --version" 2>&1 || true)"
-  # `node /path/to/script.js --version` runs the script with --version arg;
-  # our script ignores extra args. So instead, replace the script path with
-  # nothing and just run node --version directly. We test parseability by
-  # extracting the quoted node path from the command and running it.
+  # Verify the produced command string parses cleanly under sh's word-splitting
+  # by extracting the quoted node binary from the first token and confirming
+  # it exists and runs. (Running the full statusline would need real JSON; we
+  # only care that `sh -c <command>` would resolve the node path correctly.)
   local node_part
   node_part="$(node -e "const c=process.argv[1];const m=c.match(/^'([^']+)'/);process.stdout.write(m?m[1]:'')" "$cmd")"
   if [[ -n "$node_part" ]] && [[ -x "$node_part" ]] && "$node_part" --version >/dev/null 2>&1; then
