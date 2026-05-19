@@ -33,7 +33,7 @@ function loadSettings(file) {
 }
 
 function writeSettingsAtomic(file, data) {
-  const tmp = file + '.context-progress.tmp';
+  const tmp = file + '.context-meter.tmp';
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
   fs.renameSync(tmp, file);
 }

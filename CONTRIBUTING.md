@@ -1,6 +1,6 @@
 # Contributing
 
-Bug reports, feature suggestions, and PRs are welcome. context-progress is
+Bug reports, feature suggestions, and PRs are welcome. context-meter is
 a small utility so the bar is low — open an issue if you're not sure
 something fits.
 

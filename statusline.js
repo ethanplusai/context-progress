@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// context-progress: render a colored context-window bar under the Claude Code
+// context-meter: render a colored context-window bar under the Claude Code
 // prompt. Wired up via the `statusLine` setting in ~/.claude/settings.json —
 // Claude Code pipes a JSON event to this script's stdin each refresh, and
 // whatever we write to stdout becomes the status line.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# context-progress installer.
+# context-meter installer.
 #
 # Wires statusline.js into Claude Code's `statusLine` setting. Respects any
 # pre-existing statusLine entry — won't clobber an Orcha/ccstatusline/etc.
@@ -7,12 +7,13 @@
 #
 # Env overrides (useful for testing and packaging):
 #   NODE_BIN=/path/to/node           pin a specific Node binary
-#   CONTEXT_PROGRESS_DIR=/some/dir   where to install the script
+#   CONTEXT_METER_DIR=/some/dir   where to install the script
 #   CLAUDE_SETTINGS=/some/file       settings.json path (e.g. $(mktemp))
 #
 # Codex CLI has no command-backed statusLine yet (openai/codex#17827, #20140,
-# #20244). If `codex` is on PATH we print the recommended ~/.codex/config.toml
-# snippet and exit without touching that file.
+# #20244). If `codex` is on PATH we prompt before editing ~/.codex/config.toml
+# to enable Codex's built-in context_usage item. Set
+# CONTEXT_METER_INSTALL_CODEX=1 to skip the prompt (non-interactive installs).
 
 set -euo pipefail
 
@@ -20,13 +21,13 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_SRC="$REPO_DIR/statusline.js"
 HELPER="$REPO_DIR/scripts/settings.js"
 CODEX_HELPER="$REPO_DIR/scripts/codex-config.js"
-INSTALL_DIR="${CONTEXT_PROGRESS_DIR:-$HOME/.config/context-progress}"
+INSTALL_DIR="${CONTEXT_METER_DIR:-$HOME/.config/context-meter}"
 SCRIPT_DST="$INSTALL_DIR/statusline.js"
 CLAUDE_SETTINGS="${CLAUDE_SETTINGS:-$HOME/.claude/settings.json}"
 CODEX_CONFIG="${CODEX_CONFIG:-$HOME/.codex/config.toml}"
 
-err()  { printf 'context-progress: %s\n' "$*" >&2; }
-info() { printf 'context-progress: %s\n' "$*"; }
+err()  { printf 'context-meter: %s\n' "$*" >&2; }
+info() { printf 'context-meter: %s\n' "$*"; }
 
 if [[ ! -f "$SCRIPT_SRC" ]]; then
   err "statusline.js not found at $SCRIPT_SRC"
@@ -109,7 +110,7 @@ fi
 
 NODE_MAJOR="$("$NODE_PATH" -e 'process.stdout.write(String(process.versions.node.split(".")[0]))' 2>/dev/null || printf '0')"
 if [[ "$NODE_MAJOR" -lt 16 ]]; then
-  err "found node at $NODE_PATH but it's v$NODE_MAJOR — context-progress needs Node 16+."
+  err "found node at $NODE_PATH but it's v$NODE_MAJOR — context-meter needs Node 16+."
   exit 1
 fi
 info "using node at $NODE_PATH (v$NODE_MAJOR)"
@@ -129,7 +130,7 @@ case "$RESULT" in
     ;;
   EXISTS:*)
     info "settings.json already has a statusLine: ${RESULT#EXISTS:}"
-    info "leaving it alone. to switch to context-progress, remove the existing"
+    info "leaving it alone. to switch to context-meter, remove the existing"
     info "  entry first (open $CLAUDE_SETTINGS and delete the statusLine block)."
     ;;
   *)
@@ -147,13 +148,13 @@ if command -v codex >/dev/null 2>&1; then
   printf '\n  [tui]\n  status_line = ["model", "context_usage", "current_dir", "git_branch"]\n\n'
 
   do_codex=""
-  if [[ -n "${CONTEXT_PROGRESS_INSTALL_CODEX:-}" ]]; then
-    case "${CONTEXT_PROGRESS_INSTALL_CODEX}" in
+  if [[ -n "${CONTEXT_METER_INSTALL_CODEX:-}" ]]; then
+    case "${CONTEXT_METER_INSTALL_CODEX}" in
       1|yes|true|y) do_codex=yes ;;
       *)            do_codex=no ;;
     esac
   elif [[ -t 0 ]]; then
-    printf 'context-progress: edit %s now? [y/N] ' "$CODEX_CONFIG"
+    printf 'context-meter: edit %s now? [y/N] ' "$CODEX_CONFIG"
     read -r reply || reply=""
     case "$reply" in
       y|Y|yes|YES) do_codex=yes ;;
@@ -161,7 +162,7 @@ if command -v codex >/dev/null 2>&1; then
     esac
   else
     info "(non-interactive shell — skipping codex prompt. set"
-    info "CONTEXT_PROGRESS_INSTALL_CODEX=1 to enable, or run install.sh in a tty.)"
+    info "CONTEXT_METER_INSTALL_CODEX=1 to enable, or run install.sh in a tty.)"
     do_codex=no
   fi
 

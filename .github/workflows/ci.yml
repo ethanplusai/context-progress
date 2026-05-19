@@ -49,14 +49,14 @@ jobs:
         run: |
           set -euo pipefail
           export CLAUDE_SETTINGS=$(mktemp)
-          export CONTEXT_PROGRESS_DIR=$(mktemp -d)
+          export CONTEXT_METER_DIR=$(mktemp -d)
           ./install.sh
           # Settings must contain a statusLine block pointing at our install dir.
           grep -q '"statusLine"' "$CLAUDE_SETTINGS"
-          grep -q "$CONTEXT_PROGRESS_DIR" "$CLAUDE_SETTINGS"
+          grep -q "$CONTEXT_METER_DIR" "$CLAUDE_SETTINGS"
           # Idempotency: re-running install must NOT overwrite.
           ./install.sh | tee /tmp/second.log
           grep -q "already has a statusLine" /tmp/second.log
           ./uninstall.sh
           ! grep -q '"statusLine"' "$CLAUDE_SETTINGS"
-          [ ! -d "$CONTEXT_PROGRESS_DIR" ]
+          [ ! -d "$CONTEXT_METER_DIR" ]

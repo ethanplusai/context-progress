@@ -90,7 +90,7 @@ case_install_fresh() {
   local settings dir
   settings="$(mktemp)"; dir="$(mktemp -d)"
   printf '' > "$settings"  # empty file, must be seeded
-  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$INSTALL" >/dev/null 2>&1
+  CLAUDE_SETTINGS="$settings" CONTEXT_METER_DIR="$dir" "$INSTALL" >/dev/null 2>&1
   local cmd
   cmd="$(json_field "$settings" "d.statusLine && d.statusLine.command")"
   if [[ -n "$cmd" && "$cmd" == *"$dir"* && "$cmd" == *"statusline.js"* ]]; then
@@ -108,7 +108,7 @@ case_install_preserves_keys() {
   local settings dir
   settings="$(mktemp)"; dir="$(mktemp -d)"
   printf '{"theme":"dark","model":"claude-opus","existing":[1,2,3]}\n' > "$settings"
-  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$INSTALL" >/dev/null 2>&1
+  CLAUDE_SETTINGS="$settings" CONTEXT_METER_DIR="$dir" "$INSTALL" >/dev/null 2>&1
   local theme
   theme="$(json_field "$settings" "d.theme")"
   local existing_len
@@ -131,7 +131,7 @@ case_install_respects_existing() {
   settings="$(mktemp)"; dir="$(mktemp -d)"
   printf '{"statusLine":{"type":"command","command":"/usr/bin/their-thing"}}\n' > "$settings"
   local out
-  out="$(CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$INSTALL" 2>&1)"
+  out="$(CLAUDE_SETTINGS="$settings" CONTEXT_METER_DIR="$dir" "$INSTALL" 2>&1)"
   local cmd
   cmd="$(json_field "$settings" "d.statusLine && d.statusLine.command")"
   if [[ "$cmd" == "/usr/bin/their-thing" && "$out" == *"already has a statusLine"* ]]; then
@@ -153,7 +153,7 @@ case_install_spaces_in_path() {
   mkdir -p "$dir"
   settings="$(mktemp)"
   printf '' > "$settings"
-  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" "$INSTALL" >/dev/null 2>&1
+  CLAUDE_SETTINGS="$settings" CONTEXT_METER_DIR="$dir" "$INSTALL" >/dev/null 2>&1
   local cmd
   cmd="$(json_field "$settings" "d.statusLine && d.statusLine.command")"
   # Verify the produced command string parses cleanly under sh's word-splitting
@@ -179,8 +179,8 @@ case_uninstall_removes_ours() {
   printf '' > "$settings"
   local codex_cfg
   codex_cfg="$(mktemp)"
-  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" CODEX_CONFIG="$codex_cfg" "$INSTALL" >/dev/null 2>&1
-  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" CODEX_CONFIG="$codex_cfg" "$UNINSTALL" >/dev/null 2>&1
+  CLAUDE_SETTINGS="$settings" CONTEXT_METER_DIR="$dir" CODEX_CONFIG="$codex_cfg" "$INSTALL" >/dev/null 2>&1
+  CLAUDE_SETTINGS="$settings" CONTEXT_METER_DIR="$dir" CODEX_CONFIG="$codex_cfg" "$UNINSTALL" >/dev/null 2>&1
   rm -f "$codex_cfg"
   local has_status dir_gone
   has_status="$(json_field "$settings" "!!d.statusLine")"
@@ -201,7 +201,7 @@ case_uninstall_skips_foreign() {
   printf '{"statusLine":{"type":"command","command":"/usr/bin/their-thing"}}\n' > "$settings"
   local codex_cfg
   codex_cfg="$(mktemp)"
-  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" CODEX_CONFIG="$codex_cfg" "$UNINSTALL" >/dev/null 2>&1
+  CLAUDE_SETTINGS="$settings" CONTEXT_METER_DIR="$dir" CODEX_CONFIG="$codex_cfg" "$UNINSTALL" >/dev/null 2>&1
   rm -f "$codex_cfg"
   local cmd
   cmd="$(json_field "$settings" "d.statusLine && d.statusLine.command")"
@@ -358,7 +358,7 @@ case_uninstall_does_not_match_backup_path() {
 EOF
   local codex_cfg
   codex_cfg="$(mktemp)"
-  CLAUDE_SETTINGS="$settings" CONTEXT_PROGRESS_DIR="$dir" CODEX_CONFIG="$codex_cfg" "$UNINSTALL" >/dev/null 2>&1
+  CLAUDE_SETTINGS="$settings" CONTEXT_METER_DIR="$dir" CODEX_CONFIG="$codex_cfg" "$UNINSTALL" >/dev/null 2>&1
   rm -f "$codex_cfg"
   local cmd
   cmd="$(json_field "$settings" "d.statusLine && d.statusLine.command")"

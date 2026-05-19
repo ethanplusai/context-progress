@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 240" width="680" height="240" role="img" aria-label="context-progress bar at four color thresholds: green at 15%, yellow at 55%, orange at 70%, red at 90%">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 240" width="680" height="240" role="img" aria-label="context-meter bar at four color thresholds: green at 15%, yellow at 55%, orange at 70%, red at 90%">
   <style>
     .bg    { fill: #0d1117; }
     .panel { fill: #161b22; stroke: #30363d; stroke-width: 1; rx: 6; ry: 6; }
@@ -30,5 +30,5 @@
   <text class="mono" x="32" y="176" xml:space="preserve"><tspan class="red">[█████████░ 90%]</tspan><tspan class="dim">  Opus  my-project</tspan></text>
   <text class="label" x="500" y="176">80%+ (auto-compact imminent)</text>
 
-  <text class="label" x="32" y="208">context-progress · rendered in your Claude Code prompt</text>
+  <text class="label" x="32" y="208">context-meter · rendered in your Claude Code prompt</text>
 </svg>

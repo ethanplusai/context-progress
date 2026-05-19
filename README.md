@@ -1,9 +1,9 @@
-# context-progress
+# context-meter
 
 A tiny status-line script that renders a colored context-window bar under
 your AI coding agent's prompt.
 
-![context-progress bar at four color thresholds](docs/preview.svg)
+![context-meter bar at four color thresholds](docs/preview.svg)
 
 - **<50%** green · **50–65%** yellow · **65–80%** orange · **80%+** red
 - The percentage is normalized to *usable* context: 100% lines up with the
@@ -21,7 +21,7 @@ your AI coding agent's prompt.
 |----------|------------------------------------------------------------------------------------------------------------------------------|
 | macOS    | ✅ Tested in CI (Node 16/18/20/22)                                                                                            |
 | Linux    | ✅ Tested in CI (Node 16/18/20/22)                                                                                            |
-| Windows  | ⚠️ **Unverified.** `statusline.js` is portable Node; `install.sh` is bash-only. Try the [manual install](#manual-install) under Git Bash or WSL and please [file an issue](https://github.com/ethanplusai/context-progress/issues/new) if it works or doesn't. |
+| Windows  | ⚠️ **Unverified.** `statusline.js` is portable Node; `install.sh` is bash-only. Try the [manual install](#manual-install) under Git Bash or WSL and please [file an issue](https://github.com/ethanplusai/context-meter/issues/new) if it works or doesn't. |
 
 When Codex grows a command-backed status-line hook we'll wire `statusline.js`
 into it too.
@@ -33,8 +33,8 @@ Requires **Node 16+**.
 **macOS / Linux:**
 
 ```sh
-git clone https://github.com/ethanplusai/context-progress
-cd context-progress
+git clone https://github.com/ethanplusai/context-meter
+cd context-meter
 ./install.sh
 ```
 
@@ -49,7 +49,7 @@ What `install.sh` does:
    only) → nvm (resolves your `default` alias and walks the alias chain) → nvm's
    latest installed → `/opt/homebrew/bin/node` → `/usr/local/bin/node` →
    `/usr/bin/node`. Verifies it's Node 16+ before continuing.
-2. Copies `statusline.js` to `~/.config/context-progress/statusline.js`.
+2. Copies `statusline.js` to `~/.config/context-meter/statusline.js`.
 3. Atomically writes the `statusLine` block into `~/.claude/settings.json`,
    preserving any other keys. Both paths are shell-quoted, so directories with
    spaces (`~/Library/Application Support/...` etc.) work.
@@ -57,14 +57,14 @@ What `install.sh` does:
 5. If `codex` is on `$PATH`, asks (interactive **y/N** prompt) whether to also add
    `[tui].status_line = ["model", "context_usage", "current_dir", "git_branch"]`
    to `~/.codex/config.toml`. The added line is tagged with a
-   `# added by context-progress` marker so `uninstall.sh` can remove only what
+   `# added by context-meter` marker so `uninstall.sh` can remove only what
    we added, never user-customized config.
 
    Skip the prompt in non-interactive runs (CI, `curl | bash`) with the env var:
 
    ```sh
-   CONTEXT_PROGRESS_INSTALL_CODEX=1 ./install.sh   # auto-yes
-   CONTEXT_PROGRESS_INSTALL_CODEX=0 ./install.sh   # auto-no
+   CONTEXT_METER_INSTALL_CODEX=1 ./install.sh   # auto-yes
+   CONTEXT_METER_INSTALL_CODEX=0 ./install.sh   # auto-no
    ```
 
 Start a fresh `claude` session — the bar appears under the prompt.
@@ -74,9 +74,9 @@ Start a fresh `claude` session — the bar appears under the prompt.
 If you'd rather not run the script, do it by hand:
 
 ```sh
-mkdir -p ~/.config/context-progress
-cp statusline.js ~/.config/context-progress/statusline.js
-chmod +x ~/.config/context-progress/statusline.js
+mkdir -p ~/.config/context-meter
+cp statusline.js ~/.config/context-meter/statusline.js
+chmod +x ~/.config/context-meter/statusline.js
 ```
 
 Then add this to `~/.claude/settings.json` (replace the node path with your own):
@@ -85,7 +85,7 @@ Then add this to `~/.claude/settings.json` (replace the node path with your own)
 {
   "statusLine": {
     "type": "command",
-    "command": "'/usr/local/bin/node' '/Users/you/.config/context-progress/statusline.js'"
+    "command": "'/usr/local/bin/node' '/Users/you/.config/context-meter/statusline.js'"
   }
 }
 ```
@@ -100,7 +100,7 @@ through a shell, and paths with spaces fail otherwise.
 ```
 
 Removes the `statusLine` block (only if it points at our install dir) and
-deletes `~/.config/context-progress/`.
+deletes `~/.config/context-meter/`.
 
 ## Test it without touching your real settings
 
@@ -109,7 +109,7 @@ Two ways:
 **A. Run `install.sh` against a temp settings file:**
 
 ```sh
-CLAUDE_SETTINGS=$(mktemp) CONTEXT_PROGRESS_DIR=$(mktemp -d) ./install.sh
+CLAUDE_SETTINGS=$(mktemp) CONTEXT_METER_DIR=$(mktemp -d) ./install.sh
 cat "$CLAUDE_SETTINGS"
 ```
 
@@ -143,7 +143,7 @@ Full schema: <https://code.claude.com/docs/en/statusline>
 
 `install.sh` will detect any existing `statusLine` entry in your
 `settings.json` and refuse to overwrite it. Remove the existing entry first
-if you want context-progress to take over:
+if you want context-meter to take over:
 
 ```sh
 jq 'del(.statusLine)' ~/.claude/settings.json > /tmp/s && mv /tmp/s ~/.claude/settings.json

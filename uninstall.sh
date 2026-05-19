@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# context-progress uninstaller. Removes the statusLine entry from Claude Code
+# context-meter uninstaller. Removes the statusLine entry from Claude Code
 # settings only if it points at our install dir, then deletes the install dir.
 # Honors the same env overrides as install.sh.
 
@@ -8,12 +8,12 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HELPER="$REPO_DIR/scripts/settings.js"
 CODEX_HELPER="$REPO_DIR/scripts/codex-config.js"
-INSTALL_DIR="${CONTEXT_PROGRESS_DIR:-$HOME/.config/context-progress}"
+INSTALL_DIR="${CONTEXT_METER_DIR:-$HOME/.config/context-meter}"
 CLAUDE_SETTINGS="${CLAUDE_SETTINGS:-$HOME/.claude/settings.json}"
 CODEX_CONFIG="${CODEX_CONFIG:-$HOME/.codex/config.toml}"
 
-info() { printf 'context-progress: %s\n' "$*"; }
-err()  { printf 'context-progress: %s\n' "$*" >&2; }
+info() { printf 'context-meter: %s\n' "$*"; }
+err()  { printf 'context-meter: %s\n' "$*" >&2; }
 
 find_node_for_uninstall() {
   if [[ -n "${NODE_BIN:-}" && -x "$NODE_BIN" ]]; then

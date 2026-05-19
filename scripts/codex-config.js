@@ -21,14 +21,14 @@ const SECTION_HEADER = '[tui]';
 const STATUS_LINE_KEY = 'status_line';
 const OUR_VALUE = '["model", "context_usage", "current_dir", "git_branch"]';
 const OUR_LINE = `${STATUS_LINE_KEY} = ${OUR_VALUE}`;
-const MARKER = ' # added by context-progress';
+const MARKER = ' # added by context-meter';
 
 function readFileOrEmpty(file) {
   try { return fs.readFileSync(file, 'utf8'); } catch { return ''; }
 }
 
 function writeAtomic(file, contents) {
-  const tmp = file + '.context-progress.tmp';
+  const tmp = file + '.context-meter.tmp';
   fs.writeFileSync(tmp, contents);
   fs.renameSync(tmp, file);
 }
