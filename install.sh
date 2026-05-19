@@ -155,13 +155,17 @@ if command -v codex >/dev/null 2>&1; then
 
   if [[ "$do_codex" == "yes" ]]; then
     mkdir -p "$(dirname "$CODEX_CONFIG")"
-    CODEX_RESULT="$("$NODE_PATH" "$CODEX_HELPER" install "$CODEX_CONFIG")"
-    case "$CODEX_RESULT" in
-      WROTE|NO_TUI_BUT_ADDED) info "updated $CODEX_CONFIG" ;;
-      EXISTS:*) info "$CODEX_CONFIG already has [tui].status_line: ${CODEX_RESULT#EXISTS:}"
-                info "leaving codex config alone." ;;
-      *) err "unexpected codex result: $CODEX_RESULT" ;;
-    esac
+    # Codex is optional — log failures but never abort the CC install.
+    if CODEX_RESULT="$("$NODE_PATH" "$CODEX_HELPER" install "$CODEX_CONFIG" 2>&1)"; then
+      case "$CODEX_RESULT" in
+        WROTE|NO_TUI_BUT_ADDED) info "updated $CODEX_CONFIG" ;;
+        EXISTS:*) info "$CODEX_CONFIG already has [tui].status_line: ${CODEX_RESULT#EXISTS:}"
+                  info "leaving codex config alone." ;;
+        *) err "unexpected codex result: $CODEX_RESULT" ;;
+      esac
+    else
+      err "codex install failed (continuing): $CODEX_RESULT"
+    fi
   else
     info "skipped codex config. add the snippet above manually if you want it."
   fi

@@ -33,22 +33,34 @@ function writeAtomic(file, contents) {
   fs.renameSync(tmp, file);
 }
 
+// Strip a TOML trailing comment ("# foo" outside string literals) and trim.
+// TOML headers and bare keys never contain '#' or '"', so a naive split on
+// '#' is safe for the lines we care about.
+function stripTrailingComment(line) {
+  const hash = line.indexOf('#');
+  return (hash === -1 ? line : line.slice(0, hash)).trim();
+}
+
+// Match any TOML table header `[name]` or array-of-tables `[[name]]`, with
+// optional surrounding whitespace and an optional trailing # comment.
+function isTableHeader(line) {
+  const stripped = stripTrailingComment(line);
+  return /^\[\[?[^\[\]]+\]\]?$/.test(stripped);
+}
+
 // Find the [tui] section bounds in `lines`. Returns {start, end} where
 // `start` is the index of the `[tui]` header line and `end` is one past
-// the last line of the section (i.e. the next [section] header, or
+// the last line of the section (i.e. the next table header, or
 // lines.length). Returns null if no [tui] section exists.
 function findTuiSection(lines) {
   let start = -1;
   for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
-    if (trimmed === SECTION_HEADER) { start = i; break; }
+    if (stripTrailingComment(lines[i]) === SECTION_HEADER) { start = i; break; }
   }
   if (start === -1) return null;
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
-    // Match any [section] or [array.of.tables] header (but not a value-array)
-    if (/^\[[^\[].*\]$/.test(trimmed)) { end = i; break; }
+    if (isTableHeader(lines[i])) { end = i; break; }
   }
   return { start, end };
 }

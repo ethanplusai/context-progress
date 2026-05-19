@@ -52,16 +52,28 @@ function cmdInstall(settingsFile, nodePath, scriptPath) {
   process.stdout.write('WROTE\n');
 }
 
+// Extract the script path from a command string of the form
+//   '<node>' '<script>'
+// We wrote it ourselves, so each token is single-quoted with our `'\''`
+// escape for internal apostrophes. Returns null if the format doesn't
+// match — i.e. the entry isn't ours.
+function parseOurCommand(command) {
+  const matches = command.match(/'((?:[^']|'\\'')*)'/g);
+  if (!matches || matches.length !== 2) return null;
+  const unquote = (s) => s.slice(1, -1).replace(/'\\''/g, "'");
+  return { nodePath: unquote(matches[0]), scriptPath: unquote(matches[1]) };
+}
+
 function cmdUninstall(settingsFile, installDir) {
-  let data;
-  try { data = loadSettings(settingsFile); }
-  catch { process.stdout.write('NO_STATUSLINE\n'); return; }
+  const data = loadSettings(settingsFile);
   const sl = data.statusLine;
   if (!sl || typeof sl !== 'object' || typeof sl.command !== 'string') {
     process.stdout.write('NO_STATUSLINE\n');
     return;
   }
-  if (!sl.command.includes(installDir)) {
+  const parsed = parseOurCommand(sl.command);
+  const expectedScript = installDir.replace(/\/+$/, '') + '/statusline.js';
+  if (!parsed || parsed.scriptPath !== expectedScript) {
     process.stdout.write(`FOREIGN:${sl.command}\n`);
     return;
   }

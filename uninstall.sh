@@ -48,13 +48,19 @@ fi
 if [[ -f "$CODEX_CONFIG" && -f "$CODEX_HELPER" ]]; then
   NODE_PATH="${NODE_PATH:-$(find_node_for_uninstall || true)}"
   if [[ -n "$NODE_PATH" ]]; then
-    CODEX_RESULT="$("$NODE_PATH" "$CODEX_HELPER" uninstall "$CODEX_CONFIG")"
-    case "$CODEX_RESULT" in
-      REMOVED)          info "removed our [tui].status_line from $CODEX_CONFIG" ;;
-      NO_STATUS_LINE)   ;;
-      FOREIGN:*)        info "codex config status_line is not ours (${CODEX_RESULT#FOREIGN:}) — leaving it alone." ;;
-      *)                err "unexpected codex uninstall result: $CODEX_RESULT" ;;
-    esac
+    # Codex cleanup is best-effort — never let a failure here block the
+    # main uninstall (the `|| true` keeps set -e quiet, the if-test
+    # catches the non-zero exit explicitly).
+    if CODEX_RESULT="$("$NODE_PATH" "$CODEX_HELPER" uninstall "$CODEX_CONFIG" 2>&1)"; then
+      case "$CODEX_RESULT" in
+        REMOVED)          info "removed our [tui].status_line from $CODEX_CONFIG" ;;
+        NO_STATUS_LINE)   ;;
+        FOREIGN:*)        info "codex config status_line is not ours (${CODEX_RESULT#FOREIGN:}) — leaving it alone." ;;
+        *)                err "unexpected codex uninstall result: $CODEX_RESULT" ;;
+      esac
+    else
+      err "codex cleanup failed (continuing): $CODEX_RESULT"
+    fi
   fi
 fi
 
